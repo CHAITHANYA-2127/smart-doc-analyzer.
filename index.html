@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Document Analyzer</title>
+  <style>
+    :root {
+      --ink: #17212b;
+      --muted: #627083;
+      --line: #d9e2ec;
+      --paper: #ffffff;
+      --page: #f4f7fb;
+      --field: #fbfdff;
+      --panel: rgba(255, 255, 255, 0.88);
+      --label: #344155;
+      --card-text: #364354;
+      --body-bg:
+        radial-gradient(circle at 15% 8%, rgba(35, 100, 210, 0.14), transparent 32rem),
+        radial-gradient(circle at 85% 10%, rgba(22, 139, 131, 0.14), transparent 30rem),
+        linear-gradient(135deg, #f8fbff 0%, var(--page) 48%, #eef4f8 100%);
+      --dark-body-bg:
+        radial-gradient(circle at 14% 8%, rgba(71, 127, 235, 0.22), transparent 31rem),
+        radial-gradient(circle at 86% 12%, rgba(38, 181, 166, 0.18), transparent 30rem),
+        linear-gradient(135deg, #08111b 0%, #0f1720 52%, #111c28 100%);
+      --blue: #2364d2;
+      --teal: #168b83;
+      --amber: #b56a00;
+      --red: #c43d4b;
+      --shadow: 0 24px 70px rgba(28, 43, 68, 0.14);
+    }
+
+    body.dark-mode {
+      --ink: #edf5ff;
+      --muted: #9eafc4;
+      --line: #334257;
+      --paper: #121a25;
+      --page: #0f1720;
+      --field: #151f2b;
+      --panel: rgba(18, 26, 37, 0.9);
+      --label: #dbe7f6;
+      --card-text: #cfdae8;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--body-bg);
+      transition: background 320ms ease, color 320ms ease;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: var(--dark-body-bg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 320ms ease;
+    }
+
+    body.dark-mode::before {
+      opacity: 1;
+    }
+
+    .theme-toggle {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 10;
+      display: grid;
+      width: 46px;
+      height: 46px;
+      place-items: center;
+      border: 1px solid rgba(118, 137, 160, 0.3);
+      border-radius: 8px;
+      padding: 0;
+      color: var(--ink);
+      background: var(--panel);
+      box-shadow: 0 12px 28px rgba(28, 43, 68, 0.16);
+      backdrop-filter: blur(18px);
+      transition: transform 150ms ease, box-shadow 150ms ease, background 320ms ease, color 320ms ease, border-color 320ms ease;
+    }
+
+    .theme-toggle:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 16px 34px rgba(28, 43, 68, 0.22);
+    }
+
+    .theme-toggle svg {
+      width: 21px;
+      height: 21px;
+      stroke-width: 2.2;
+    }
+
+    .sun-icon {
+      display: none;
+    }
+
+    body.dark-mode .moon-icon {
+      display: none;
+    }
+
+    body.dark-mode .sun-icon {
+      display: block;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .intro {
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2.2rem, 5vw, 4.25rem);
+      line-height: 0.95;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      max-width: 700px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.65;
+    }
+
+    .panel,
+    .result-card,
+    .loading-card {
+      border: 1px solid rgba(118, 137, 160, 0.26);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      transition: background 320ms ease, border-color 320ms ease, box-shadow 320ms ease;
+    }
+
+    .panel {
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 10px;
+      color: var(--label);
+      font-size: 0.92rem;
+      font-weight: 700;
+      transition: color 320ms ease;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 420px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      color: var(--ink);
+      background: var(--field);
+      font: inherit;
+      line-height: 1.6;
+      outline: none;
+      transition: border-color 160ms ease, box-shadow 160ms ease, background 320ms ease, color 320ms ease;
+    }
+
+    textarea:focus {
+      border-color: rgba(35, 100, 210, 0.72);
+      background: var(--paper);
+      box-shadow: 0 0 0 4px rgba(35, 100, 210, 0.12);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 13px 22px;
+      color: white;
+      background: linear-gradient(135deg, var(--blue), var(--teal));
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 14px 26px rgba(35, 100, 210, 0.22);
+      transition: transform 150ms ease, box-shadow 150ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 18px 32px rgba(35, 100, 210, 0.28);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.75;
+      transform: none;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      text-align: right;
+    }
+
+    .results {
+      display: grid;
+      gap: 16px;
+    }
+
+    .result-card,
+    .loading-card {
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    .loading-card {
+      display: grid;
+      min-height: 180px;
+      place-items: center;
+    }
+
+    .loading-card[hidden],
+    .results.is-loading .result-card {
+      display: none;
+    }
+
+    .typing-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .typing-dots span {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      animation: pulseDot 900ms ease-in-out infinite;
+    }
+
+    .typing-dots span:nth-child(2) {
+      animation-delay: 150ms;
+      background: var(--teal);
+    }
+
+    .typing-dots span:nth-child(3) {
+      animation-delay: 300ms;
+      background: var(--amber);
+    }
+
+    @keyframes pulseDot {
+      0%,
+      80%,
+      100% {
+        opacity: 0.35;
+        transform: scale(0.72);
+      }
+
+      40% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .result-card header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .icon {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      place-items: center;
+      border-radius: 8px;
+      color: white;
+      font-weight: 900;
+    }
+
+    .summary .icon {
+      background: var(--blue);
+    }
+
+    .actions .icon {
+      background: var(--teal);
+    }
+
+    .sentiment .icon {
+      background: var(--amber);
+    }
+
+    .word-count .icon {
+      background: #6c4bc4;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+
+    .result-card p,
+    .result-card ul {
+      margin: 0;
+      color: var(--card-text);
+      line-height: 1.6;
+      transition: color 320ms ease;
+    }
+
+    .result-card ul {
+      padding-left: 20px;
+    }
+
+    .sentiment-label {
+      display: inline-flex;
+      align-items: center;
+      min-height: 30px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      padding: 5px 10px;
+      color: white;
+      font-weight: 800;
+    }
+
+    .sentiment-label.positive {
+      background: var(--teal);
+    }
+
+    .sentiment-label.negative {
+      background: var(--red);
+    }
+
+    .sentiment-label.neutral {
+      background: var(--muted);
+    }
+
+    .count {
+      color: var(--blue);
+      font-size: 2.6rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .empty {
+      color: var(--muted);
+    }
+
+    @media (max-width: 860px) {
+      main {
+        width: min(100% - 24px, 680px);
+        padding: 28px 0;
+      }
+
+      .app-shell {
+        grid-template-columns: 1fr;
+      }
+
+      textarea {
+        min-height: 300px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .controls {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      button {
+        width: 100%;
+      }
+
+      .theme-toggle {
+        width: 42px;
+        height: 42px;
+      }
+
+      .hint {
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+    <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8Z" />
+    </svg>
+    <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </svg>
+  </button>
+
+  <main>
+    <section class="intro" aria-labelledby="app-title">
+      <h1 id="app-title">Smart Document Analyzer</h1>
+      <p class="subtitle">Paste meeting notes, emails, reports, or rough drafts and get a quick browser-only readout of what matters most.</p>
+    </section>
+
+    <section class="app-shell">
+      <div class="panel">
+        <label for="documentText">Document text</label>
+        <textarea id="documentText" placeholder="Paste your text here..."></textarea>
+        <div class="controls">
+          <button id="analyzeButton" type="button">Analyze</button>
+          <span class="hint">Runs locally in your browser. No backend, no uploads.</span>
+        </div>
+      </div>
+
+      <section class="results" aria-live="polite" aria-label="Analysis results">
+        <div id="loadingIndicator" class="loading-card" role="status" aria-label="Analyzing document" hidden>
+          <div class="typing-dots" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+
+        <article class="result-card summary">
+          <header>
+            <span class="icon">S</span>
+            <h2>Summary</h2>
+          </header>
+          <p id="summaryResult" class="empty">Your 2-3 sentence summary will appear here.</p>
+        </article>
+
+        <article class="result-card actions">
+          <header>
+            <span class="icon">A</span>
+            <h2>Action Items</h2>
+          </header>
+          <ul id="actionResult">
+            <li class="empty">Detected tasks and next steps will appear here.</li>
+          </ul>
+        </article>
+
+        <article class="result-card sentiment">
+          <header>
+            <span class="icon">T</span>
+            <h2>Sentiment</h2>
+          </header>
+          <div id="sentimentLabel" class="sentiment-label neutral">Neutral</div>
+          <p id="sentimentReason" class="empty">A one-line sentiment reason will appear here.</p>
+        </article>
+
+        <article class="result-card word-count">
+          <header>
+            <span class="icon">#</span>
+            <h2>Word Count</h2>
+          </header>
+          <p><span id="wordCount" class="count">0</span> words</p>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const textInput = document.getElementById("documentText");
+    const analyzeButton = document.getElementById("analyzeButton");
+    const resultsPanel = document.querySelector(".results");
+    const loadingIndicator = document.getElementById("loadingIndicator");
+    const summaryResult = document.getElementById("summaryResult");
+    const actionResult = document.getElementById("actionResult");
+    const sentimentLabel = document.getElementById("sentimentLabel");
+    const sentimentReason = document.getElementById("sentimentReason");
+    const wordCountResult = document.getElementById("wordCount");
+    const themeToggle = document.getElementById("themeToggle");
+
+    const positiveWords = [
+      "achieve", "approved", "benefit", "clear", "confident", "delight", "excellent",
+      "gain", "good", "great", "happy", "improve", "improved", "opportunity",
+      "positive", "progress", "resolved", "success", "successful", "strong", "win"
+    ];
+
+    const negativeWords = [
+      "bad", "blocked", "concern", "conflict", "delay", "delayed", "difficult",
+      "error", "fail", "failed", "issue", "loss", "negative", "problem", "risk",
+      "slow", "stuck", "urgent", "weak", "worse"
+    ];
+
+    const actionPatterns = [
+      /\b(action item|next step|todo|to-do|follow up|follow-up|need to|needs to|must|should|please|assign|schedule|prepare|review|send|update|create|fix|confirm|call|email)\b/i,
+      /^\s*(?:[-*]|\d+[.)])\s+/,
+      /\b(by|before|due)\s+(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\/\d{1,2}|\w+\s+\d{1,2})\b/i
+    ];
+
+    function getWords(text) {
+      return text.trim().match(/\b[\w'-]+\b/g) || [];
+    }
+
+    function getSentences(text) {
+      return text
+        .replace(/\s+/g, " ")
+        .split(/(?<=[.!?])\s+/)
+        .map(sentence => sentence.trim())
+        .filter(Boolean);
+    }
+
+    function summarize(text) {
+      const sentences = getSentences(text);
+      if (sentences.length === 0) {
+        return "Paste a document and click Analyze to generate a summary.";
+      }
+
+      if (sentences.length <= 3) {
+        return sentences.join(" ");
+      }
+
+      const wordFrequency = {};
+      const stopWords = new Set([
+        "about", "after", "also", "and", "are", "because", "been", "but", "for",
+        "from", "has", "have", "into", "our", "that", "the", "their", "this",
+        "was", "were", "will", "with", "you", "your"
+      ]);
+
+      getWords(text.toLowerCase()).forEach(word => {
+        if (word.length > 3 && !stopWords.has(word)) {
+          wordFrequency[word] = (wordFrequency[word] || 0) + 1;
+        }
+      });
+
+      const ranked = sentences.map((sentence, index) => {
+        const score = getWords(sentence.toLowerCase()).reduce((total, word) => {
+          return total + (wordFrequency[word] || 0);
+        }, 0);
+
+        return { sentence, index, score };
+      });
+
+      return ranked
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .slice(0, 3)
+        .sort((a, b) => a.index - b.index)
+        .map(item => item.sentence)
+        .join(" ");
+    }
+
+    function extractActions(text) {
+      const lines = text.split(/\n+/).map(line => line.trim()).filter(Boolean);
+      const sentences = getSentences(text);
+      const candidates = [...lines, ...sentences]
+        .map(item => item.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").trim())
+        .filter(item => actionPatterns.some(pattern => pattern.test(item)));
+
+      return [...new Set(candidates)]
+        .slice(0, 7)
+        .map(item => item.replace(/\s+/g, " "));
+    }
+
+    function analyzeSentiment(text) {
+      const words = getWords(text.toLowerCase());
+      const positiveScore = words.filter(word => positiveWords.includes(word)).length;
+      const negativeScore = words.filter(word => negativeWords.includes(word)).length;
+
+      if (positiveScore > negativeScore) {
+        return {
+          label: "Positive",
+          className: "positive",
+          reason: "The text uses more optimistic or progress-focused language than problem-focused language."
+        };
+      }
+
+      if (negativeScore > positiveScore) {
+        return {
+          label: "Negative",
+          className: "negative",
+          reason: "The text contains more concern, risk, or issue-related language than positive language."
+        };
+      }
+
+      return {
+        label: "Neutral",
+        className: "neutral",
+        reason: "The text has a balanced or mostly factual tone without a strong positive or negative signal."
+      };
+    }
+
+    function renderActions(actions) {
+      actionResult.innerHTML = "";
+
+      if (actions.length === 0) {
+        const item = document.createElement("li");
+        item.className = "empty";
+        item.textContent = "No clear action items found.";
+        actionResult.appendChild(item);
+        return;
+      }
+
+      actions.forEach(action => {
+        const item = document.createElement("li");
+        item.textContent = action;
+        actionResult.appendChild(item);
+      });
+    }
+
+    function setAnalyzing(isAnalyzing) {
+      resultsPanel.classList.toggle("is-loading", isAnalyzing);
+      loadingIndicator.hidden = !isAnalyzing;
+      analyzeButton.disabled = isAnalyzing;
+      analyzeButton.textContent = isAnalyzing ? "Analyzing" : "Analyze";
+    }
+
+    function renderAnalysis() {
+      const text = textInput.value.trim();
+      const words = getWords(text);
+      const sentiment = analyzeSentiment(text);
+
+      summaryResult.textContent = summarize(text);
+      summaryResult.classList.toggle("empty", !text);
+      renderActions(text ? extractActions(text) : []);
+
+      sentimentLabel.textContent = sentiment.label;
+      sentimentLabel.className = `sentiment-label ${sentiment.className}`;
+      sentimentReason.textContent = text ? sentiment.reason : "A one-line sentiment reason will appear here.";
+      sentimentReason.classList.toggle("empty", !text);
+
+      wordCountResult.textContent = words.length.toLocaleString();
+    }
+
+    function analyzeDocument() {
+      setAnalyzing(true);
+
+      window.setTimeout(() => {
+        renderAnalysis();
+        setAnalyzing(false);
+      }, 700);
+    }
+
+    analyzeButton.addEventListener("click", analyzeDocument);
+
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.body.classList.toggle("dark-mode");
+      themeToggle.setAttribute("aria-pressed", isDark);
+      themeToggle.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+    });
+  </script>
+</body>
+</html>
